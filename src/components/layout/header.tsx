@@ -15,7 +15,10 @@ import {
   X,
   ScanFace,
 } from "lucide-react";
-import { useTheme } from "@/components/providers/theme-provider";
+import {
+  FONT_SIZE_OPTIONS,
+  useTheme,
+} from "@/components/providers/theme-provider";
 import { useShop } from "@/components/providers/shop-provider";
 import { useVision } from "@/components/providers/vision-provider";
 import { cn } from "@/lib/format";
@@ -23,7 +26,7 @@ import { cn } from "@/lib/format";
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, fontSize, setFontSize } = useTheme();
   const { cart, favoriteIds, user, searchQuery, setSearchQuery } = useShop();
   const { mode, openEntryModal } = useVision();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -128,6 +131,37 @@ export function Header() {
             <Camera className="h-4 w-4" />
             <span>{mode !== "off" ? "Kamera faol" : "Kirish"}</span>
           </button>
+
+          <div
+            role="group"
+            aria-label="Matn o'lchami"
+            className="flex h-10 items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5"
+          >
+            {FONT_SIZE_OPTIONS.map((opt) => {
+              const active = fontSize === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setFontSize(opt.value)}
+                  title={opt.label}
+                  aria-label={`Matn o'lchami: ${opt.label}`}
+                  aria-pressed={active}
+                  className={cn(
+                    "h-full rounded-lg px-2 font-mono-tech font-bold transition-colors whitespace-nowrap",
+                    opt.value === "sm" && "text-[11px]",
+                    opt.value === "md" && "text-xs",
+                    opt.value === "lg" && "text-sm",
+                    active
+                      ? "bg-[var(--teal)] text-white"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  )}
+                >
+                  {opt.short}
+                </button>
+              );
+            })}
+          </div>
 
           <button
             type="button"
@@ -235,6 +269,36 @@ export function Header() {
                 </Link>
               );
             })}
+          </div>
+          <div className="mt-3 border-t border-[var(--border)] pt-3">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              Matn o&apos;lchami
+            </p>
+            <div
+              role="group"
+              aria-label="Matn o'lchami"
+              className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1"
+            >
+              {FONT_SIZE_OPTIONS.map((opt) => {
+                const active = fontSize === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setFontSize(opt.value)}
+                    aria-pressed={active}
+                    className={cn(
+                      "rounded-lg px-2 py-2 text-xs font-bold transition-colors",
+                      active
+                        ? "bg-[var(--teal)] text-white shadow-sm"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

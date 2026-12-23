@@ -2,27 +2,52 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 
-type Theme = "light" | "dark";
+export type Theme = "light" | "dark";
+export type FontSize = "sm" | "md" | "lg";
+
+export const FONT_SIZE_OPTIONS: {
+  value: FontSize;
+  label: string;
+  short: string;
+}[] = [
+  { value: "sm", label: "Eng kichik", short: "A-" },
+  { value: "md", label: "O'rtacha", short: "A" },
+  { value: "lg", label: "Eng katta", short: "A+" },
+];
 
 interface ThemeContextValue {
   theme: Theme;
   toggleTheme: () => void;
+  fontSize: FontSize;
+  setFontSize: (size: FontSize) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+const THEME_STORAGE_KEY = "face-shop-theme";
+const FONT_SIZE_STORAGE_KEY = "face-shop-font-size";
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>("light");
+  const [fontSize, setFontSizeState] = useState<FontSize>("md");
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("face-shop-theme") as Theme | null;
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) as Theme | null;
       const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-      const initial: Theme = saved ?? (prefersDark ? "dark" : "light");
-      setTheme(initial);
-      document.documentElement.classList.toggle("dark", initial === "dark");
+      const initialTheme: Theme = savedTheme ?? (prefersDark ? "dark" : "light");
+      setTheme(initialTheme);
+      document.documentElement.classList.toggle("dark", initialTheme === "dark");
+
+      const savedSize = localStorage.getItem(FONT_SIZE_STORAGE_KEY) as FontSize | null;
+      const initialSize: FontSize =
+        savedSize === "sm" || savedSize === "md" || savedSize === "lg"
+          ? savedSize
+          : "md";
+      setFontSizeState(initialSize);
+      document.documentElement.dataset.fontSize = initialSize;
     } catch {
-      // ignore storage errors
+      document.documentElement.dataset.fontSize = "md";
     }
   }, []);
 
@@ -31,7 +56,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const next: Theme = prev === "light" ? "dark" : "light";
       document.documentElement.classList.toggle("dark", next === "dark");
       try {
-        localStorage.setItem("face-shop-theme", next);
+        localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
         // ignore storage errors
       }
@@ -39,8 +64,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const setFontSize = (size: FontSize) => {
+    setFontSizeState(size);
+    document.documentElement.dataset.fontSize = size;
+    try {
+      localStorage.setItem(FONT_SIZE_STORAGE_KEY, size);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, toggleTheme, fontSize, setFontSize }}>
       {children}
     </ThemeContext.Provider>
   );
