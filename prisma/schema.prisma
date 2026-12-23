@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  name        String
+  category    String
+  priceUzs    Int
+  oldPriceUzs Int?
+  badge       String?
+  description String
+  specsJson   String
+  imageUrl    String
+  stock       Int        @default(12)
+  rating      Float      @default(4.8)
+  reviewCount Int        @default(24)
+  accentColor String     @default("#007F79")
+  featured    Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  cartItems   CartItem[]
+  favorites   Favorite[]
+  orderItems  OrderItem[]
+
+  @@index([category])
+  @@index([featured])
+}
+
+model User {
+  id          String              @id @default(cuid())
+  name        String
+  email       String              @unique
+  isDemo      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  passkeys    PasskeyCredential[]
+  challenges  WebAuthnChallenge[]
+  cartItems   CartItem[]
+  favorites   Favorite[]
+  orders      Order[]
+}
+
+model PasskeyCredential {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId   String    @unique
+  publicKey      String
+  counter        Int       @default(0)
+  transportsJson String?
+  deviceName     String?
+  createdAt      DateTime  @default(now())
+  lastUsedAt     DateTime?
+
+  @@index([userId])
+}
+
+model WebAuthnChallenge {
+  id        String   @id @default(cuid())
+  challenge String   @unique
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String?
+  type      String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model CartItem {
+  id         String   @id @default(cuid())
+  sessionKey String
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity   Int      @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([sessionKey, productId])
+  @@index([sessionKey])
+  @@index([userId])
+}
+
+model Favorite {
+  id         String   @id @default(cuid())
+  sessionKey String
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([sessionKey, productId])
+  @@index([sessionKey])
+  @@index([userId])
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  orderNumber   String      @unique
+  sessionKey    String
+  userId        String?
+  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  customerName  String
+  customerEmail String
+  note          String?
+  totalUzs      Int
+  status        String      @default("TASDIQLANDI")
+  createdAt     DateTime    @default(now())
+
+  items         OrderItem[]
+
+  @@index([sessionKey])
+  @@index([userId])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName String
+  priceUzs    Int
+  quantity    Int
+
+  @@index([orderId])
+}

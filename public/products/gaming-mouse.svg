@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="UltraLight Sichqoncha">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="65%" stop-color="#e8eff2"/>
+      <stop offset="100%" stop-color="#d5e2e6"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="42%">
+      <stop offset="0%" stop-color="#007F79" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#007F79" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0b132b"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="50%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#007F79"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#007F79" stop-opacity="0.16"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0b132b" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <g opacity="0.18" stroke="#0f172a" stroke-width="1">
+    <line x1="0" y1="96" x2="640" y2="96"/>
+    <line x1="0" y1="192" x2="640" y2="192"/>
+    <line x1="0" y1="288" x2="640" y2="288"/>
+    <line x1="0" y1="384" x2="640" y2="384"/>
+    <line x1="128" y1="0" x2="128" y2="480"/>
+    <line x1="256" y1="0" x2="256" y2="480"/>
+    <line x1="384" y1="0" x2="384" y2="480"/>
+    <line x1="512" y1="0" x2="512" y2="480"/>
+  </g>
+  <circle cx="320" cy="235" r="195" fill="url(#glow)"/>
+  <ellipse cx="320" cy="392" rx="165" ry="22" fill="#0b132b" opacity="0.14"/>
+  <g filter="url(#shadow)">
+    <path d="M320 98 C242 98 206 160 208 248 C210 330 248 378 320 378 C392 378 430 330 432 248 C434 160 398 98 320 98 Z" fill="url(#dark)"/>
+     <path d="M320 100 C250 100 220 156 222 222 L316 222 L316 100 Z" fill="#1e293b"/>
+     <path d="M324 100 L324 222 L418 222 C420 156 390 100 324 100 Z" fill="#273449"/>
+     <rect x="307" y="136" width="26" height="58" rx="13" fill="url(#acc)"/>
+     <line x1="320" y1="146" x2="320" y2="184" stroke="#0b132b" stroke-width="3" stroke-linecap="round"/>
+     <path d="M238 292 C258 340 382 340 402 292" fill="none" stroke="url(#acc)" stroke-width="6" stroke-linecap="round"/>
+     <circle cx="320" cy="272" r="10" fill="url(#acc)" opacity="0.9"/>
+     <path d="M255 152 Q278 130 302 128" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.2" stroke-linecap="round"/>
+  </g>
+  <circle cx="52" cy="52" r="6" fill="url(#acc)"/>
+  <rect x="68" y="48" width="42" height="8" rx="4" fill="#0b132b" opacity="0.16"/>
+  <rect x="530" y="424" width="60" height="6" rx="3" fill="#007F79" opacity="0.45"/>
+</svg>
