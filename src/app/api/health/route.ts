@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { countProducts } from "@/lib/repo";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { countProducts, getActiveDatabaseMode } from "@/lib/repo";
 
 export async function GET() {
   try {
@@ -8,7 +7,7 @@ export async function GET() {
     return NextResponse.json({
       status: "ok",
       service: "FACE SHOP API",
-      database: isSupabaseConfigured() ? "supabase" : "sqlite",
+      database: getActiveDatabaseMode(),
       productCount,
       timestamp: new Date().toISOString(),
     });

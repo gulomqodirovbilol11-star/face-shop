@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getSupabaseAdmin, isSupabaseConfigured } from "./supabase";
+import { FALLBACK_PRODUCTS } from "./seed-catalog";
 import { toProductDTO } from "./products";
 import { calculateDeliveryUzs, generateOrderNumber } from "./format";
 import type {
@@ -10,6 +11,54 @@ import type {
   PasskeyDTO,
   ProductDTO,
 } from "@/types/shop";
+
+export function isLocalSqliteAvailable(): boolean {
+  if (process.env.VERCEL === "1" || process.env.VERCEL === "true") return false;
+  const dbUrl = process.env.DATABASE_URL;
+  return Boolean(dbUrl && dbUrl.startsWith("file:"));
+}
+
+export function getActiveDatabaseMode(): "supabase" | "sqlite" | "fallback" {
+  if (isSupabaseConfigured()) return "supabase";
+  if (isLocalSqliteAvailable()) return "sqlite";
+  return "fallback";
+}
+
+function filterAndSortFallback(
+  source: ProductDTO[],
+  params?: { category?: string; q?: string; sort?: string; featured?: boolean }
+): ProductDTO[] {
+  const category = params?.category?.trim();
+  const q = params?.q?.trim().toLowerCase();
+  const sort = params?.sort?.trim() || "featured";
+  let items = [...source];
+  if (category && category !== "Barchasi") {
+    items = items.filter((p) => p.category === category);
+  }
+  if (params?.featured) items = items.filter((p) => p.featured);
+  if (q) {
+    items = items.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+    );
+  }
+  if (sort === "price_asc") items.sort((a, b) => a.priceUzs - b.priceUzs);
+  else if (sort === "price_desc") items.sort((a, b) => b.priceUzs - a.priceUzs);
+  else if (sort === "rating") items.sort((a, b) => b.rating - a.rating);
+  else items.sort((a, b) => Number(b.featured) - Number(a.featured) || b.rating - a.rating);
+  return items;
+}
+
+const gMem = globalThis as unknown as {
+  __fsCart?: Map<string, Map<string, number>>;
+  __fsFavs?: Map<string, Set<string>>;
+  __fsOrders?: Map<string, OrderDTO[]>;
+};
+const memCart = (gMem.__fsCart ??= new Map());
+const memFavs = (gMem.__fsFavs ??= new Map());
+const memOrders = (gMem.__fsOrders ??= new Map());
 
 function newId(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(8).toString("hex")}`;
@@ -71,52 +120,53 @@ export async function listProducts(params?: {
   featured?: boolean;
 }): Promise<ProductDTO[]> {
   const category = params?.category?.trim();
-  const q = params?.q?.trim().toLowerCase();
   const sort = params?.sort?.trim() || "featured";
 
   if (isSupabaseConfigured()) {
-    const sb = getSupabaseAdmin();
-    let query = sb.from("fs_products").select("*");
-    if (category && category !== "Barchasi") query = query.eq("category", category);
-    if (params?.featured) query = query.eq("featured", true);
-    const { data, error } = await query;
-    if (error) throw error;
-    let items = ((data ?? []) as SbProductRow[]).map(mapSbProduct);
-    if (q) {
-      items = items.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q)
-      );
+    try {
+      const sb = getSupabaseAdmin();
+      let query = sb.from("fs_products").select("*");
+      if (category && category !== "Barchasi") query = query.eq("category", category);
+      if (params?.featured) query = query.eq("featured", true);
+      const { data, error } = await query;
+      if (error) throw error;
+      const mapped = ((data ?? []) as SbProductRow[]).map(mapSbProduct);
+      return filterAndSortFallback(mapped, params);
+    } catch (err) {
+      console.error("[REPO listProducts supabase fallback]", err);
+      return filterAndSortFallback(FALLBACK_PRODUCTS, params);
     }
-    if (sort === "price_asc") items.sort((a, b) => a.priceUzs - b.priceUzs);
-    else if (sort === "price_desc") items.sort((a, b) => b.priceUzs - a.priceUzs);
-    else if (sort === "rating") items.sort((a, b) => b.rating - a.rating);
-    else items.sort((a, b) => Number(b.featured) - Number(a.featured) || b.rating - a.rating);
-    return items;
   }
 
-  const where: Prisma.ProductWhereInput = {};
-  if (category && category !== "Barchasi") where.category = category;
-  if (params?.featured) where.featured = true;
-  if (params?.q?.trim()) {
-    where.OR = [
-      { name: { contains: params.q.trim() } },
-      { description: { contains: params.q.trim() } },
-      { category: { contains: params.q.trim() } },
-    ];
+  if (!isLocalSqliteAvailable()) {
+    return filterAndSortFallback(FALLBACK_PRODUCTS, params);
   }
-  let orderBy: Prisma.ProductOrderByWithRelationInput[] = [
-    { featured: "desc" },
-    { rating: "desc" },
-    { createdAt: "asc" },
-  ];
-  if (sort === "price_asc") orderBy = [{ priceUzs: "asc" }];
-  else if (sort === "price_desc") orderBy = [{ priceUzs: "desc" }];
-  else if (sort === "rating") orderBy = [{ rating: "desc" }, { reviewCount: "desc" }];
-  const rows = await prisma.product.findMany({ where, orderBy });
-  return rows.map(toProductDTO);
+
+  try {
+    const where: Prisma.ProductWhereInput = {};
+    if (category && category !== "Barchasi") where.category = category;
+    if (params?.featured) where.featured = true;
+    if (params?.q?.trim()) {
+      where.OR = [
+        { name: { contains: params.q.trim() } },
+        { description: { contains: params.q.trim() } },
+        { category: { contains: params.q.trim() } },
+      ];
+    }
+    let orderBy: Prisma.ProductOrderByWithRelationInput[] = [
+      { featured: "desc" },
+      { rating: "desc" },
+      { createdAt: "asc" },
+    ];
+    if (sort === "price_asc") orderBy = [{ priceUzs: "asc" }];
+    else if (sort === "price_desc") orderBy = [{ priceUzs: "desc" }];
+    else if (sort === "rating") orderBy = [{ rating: "desc" }, { reviewCount: "desc" }];
+    const rows = await prisma.product.findMany({ where, orderBy });
+    return rows.map(toProductDTO);
+  } catch (err) {
+    console.error("[REPO listProducts sqlite fallback]", err);
+    return filterAndSortFallback(FALLBACK_PRODUCTS, params);
+  }
 }
 
 export async function getProductBySlug(slug: string): Promise<{
@@ -124,67 +174,117 @@ export async function getProductBySlug(slug: string): Promise<{
   related: ProductDTO[];
 }> {
   if (isSupabaseConfigured()) {
-    const sb = getSupabaseAdmin();
-    const { data, error } = await sb
-      .from("fs_products")
-      .select("*")
-      .eq("slug", slug)
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) return { product: null, related: [] };
-    const product = mapSbProduct(data as SbProductRow);
-    const { data: relRows } = await sb
-      .from("fs_products")
-      .select("*")
-      .eq("category", product.category)
-      .neq("id", product.id)
-      .limit(4);
-    return {
-      product,
-      related: ((relRows ?? []) as SbProductRow[]).map(mapSbProduct),
-    };
+    try {
+      const sb = getSupabaseAdmin();
+      const { data, error } = await sb
+        .from("fs_products")
+        .select("*")
+        .eq("slug", slug)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return { product: null, related: [] };
+      const product = mapSbProduct(data as SbProductRow);
+      const { data: relRows } = await sb
+        .from("fs_products")
+        .select("*")
+        .eq("category", product.category)
+        .neq("id", product.id)
+        .limit(4);
+      return {
+        product,
+        related: ((relRows ?? []) as SbProductRow[]).map(mapSbProduct),
+      };
+    } catch (err) {
+      console.error("[REPO getProductBySlug supabase fallback]", err);
+    }
   }
 
-  const row = await prisma.product.findUnique({ where: { slug } });
-  if (!row) return { product: null, related: [] };
-  const rel = await prisma.product.findMany({
-    where: { category: row.category, NOT: { id: row.id } },
-    take: 4,
-    orderBy: [{ featured: "desc" }, { rating: "desc" }],
-  });
-  return { product: toProductDTO(row), related: rel.map(toProductDTO) };
+  if (!isLocalSqliteAvailable()) {
+    const product = FALLBACK_PRODUCTS.find((p) => p.slug === slug) ?? null;
+    if (!product) return { product: null, related: [] };
+    const related = FALLBACK_PRODUCTS.filter(
+      (p) => p.category === product.category && p.id !== product.id
+    ).slice(0, 4);
+    return { product, related };
+  }
+
+  try {
+    const row = await prisma.product.findUnique({ where: { slug } });
+    if (!row) return { product: null, related: [] };
+    const rel = await prisma.product.findMany({
+      where: { category: row.category, NOT: { id: row.id } },
+      take: 4,
+      orderBy: [{ featured: "desc" }, { rating: "desc" }],
+    });
+    return { product: toProductDTO(row), related: rel.map(toProductDTO) };
+  } catch (err) {
+    console.error("[REPO getProductBySlug sqlite fallback]", err);
+    const product = FALLBACK_PRODUCTS.find((p) => p.slug === slug) ?? null;
+    if (!product) return { product: null, related: [] };
+    const related = FALLBACK_PRODUCTS.filter(
+      (p) => p.category === product.category && p.id !== product.id
+    ).slice(0, 4);
+    return { product, related };
+  }
 }
 
 export async function countProducts(): Promise<number> {
   if (isSupabaseConfigured()) {
-    const sb = getSupabaseAdmin();
-    const { count, error } = await sb
-      .from("fs_products")
-      .select("id", { count: "exact", head: true });
-    if (error) throw error;
-    return count ?? 0;
+    try {
+      const sb = getSupabaseAdmin();
+      const { count, error } = await sb
+        .from("fs_products")
+        .select("id", { count: "exact", head: true });
+      if (error) throw error;
+      return count ?? 0;
+    } catch {
+      return FALLBACK_PRODUCTS.length;
+    }
   }
-  return prisma.product.count();
+  if (!isLocalSqliteAvailable()) return FALLBACK_PRODUCTS.length;
+  try {
+    return await prisma.product.count();
+  } catch {
+    return FALLBACK_PRODUCTS.length;
+  }
 }
 
 export async function getCart(sessionKey: string): Promise<CartResponseDTO> {
   if (isSupabaseConfigured()) {
-    const sb = getSupabaseAdmin();
-    const { data, error } = await sb
-      .from("fs_cart_items")
-      .select("id, product_id, quantity, fs_products(*)")
-      .eq("session_key", sessionKey)
-      .order("created_at", { ascending: true });
-    if (error) throw error;
+    try {
+      const sb = getSupabaseAdmin();
+      const { data, error } = await sb
+        .from("fs_cart_items")
+        .select("id, product_id, quantity, fs_products(*)")
+        .eq("session_key", sessionKey)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
 
-    const items = (data ?? [])
-      .filter((r) => Boolean(r.fs_products))
-      .map((row) => ({
-        id: row.id as string,
-        productId: row.product_id as string,
-        quantity: row.quantity as number,
-        product: mapSbProduct(row.fs_products as unknown as SbProductRow),
-      }));
+      const items = (data ?? [])
+        .filter((r) => Boolean(r.fs_products))
+        .map((row) => ({
+          id: row.id as string,
+          productId: row.product_id as string,
+          quantity: row.quantity as number,
+          product: mapSbProduct(row.fs_products as unknown as SbProductRow),
+        }));
+      const totalQuantity = items.reduce((a, b) => a + b.quantity, 0);
+      const subtotalUzs = items.reduce((a, b) => a + b.product.priceUzs * b.quantity, 0);
+      const deliveryUzs = calculateDeliveryUzs(subtotalUzs);
+      return { items, totalQuantity, subtotalUzs, deliveryUzs, totalUzs: subtotalUzs + deliveryUzs };
+    } catch (err) {
+      console.error("[REPO getCart supabase fallback]", err);
+    }
+  }
+
+  if (!isLocalSqliteAvailable()) {
+    const map = memCart.get(sessionKey) ?? new Map<string, number>();
+    const items = [...map.entries()]
+      .map(([productId, quantity]) => {
+        const product = FALLBACK_PRODUCTS.find((p) => p.id === productId);
+        return product ? { id: `mem_${productId}`, productId, quantity, product } : null;
+      })
+      .filter((v): v is NonNullable<typeof v> => v !== null);
     const totalQuantity = items.reduce((a, b) => a + b.quantity, 0);
     const subtotalUzs = items.reduce((a, b) => a + b.product.priceUzs * b.quantity, 0);
     const deliveryUzs = calculateDeliveryUzs(subtotalUzs);
@@ -248,6 +348,15 @@ export async function addCartItem(
     return getCart(sessionKey);
   }
 
+  if (!isLocalSqliteAvailable()) {
+    const product = FALLBACK_PRODUCTS.find((p) => p.id === productId);
+    if (!product) return null;
+    const map = memCart.get(sessionKey) ?? new Map<string, number>();
+    map.set(productId, Math.max(1, Math.min(product.stock, (map.get(productId) ?? 0) + quantity)));
+    memCart.set(sessionKey, map);
+    return getCart(sessionKey);
+  }
+
   const product = await prisma.product.findUnique({ where: { id: productId } });
   if (!product) return null;
   const existing = await prisma.cartItem.findUnique({
@@ -288,6 +397,18 @@ export async function updateCartItemQty(
     return getCart(sessionKey);
   }
 
+  if (!isLocalSqliteAvailable()) {
+    const productId = itemId.replace(/^mem_/, "");
+    const map = memCart.get(sessionKey);
+    if (!map || !map.has(productId)) return null;
+    if (quantity === 0) map.delete(productId);
+    else {
+      const prod = FALLBACK_PRODUCTS.find((p) => p.id === productId);
+      map.set(productId, Math.min(prod?.stock ?? 20, quantity));
+    }
+    return getCart(sessionKey);
+  }
+
   const item = await prisma.cartItem.findFirst({
     where: { id: itemId, sessionKey },
     include: { product: true },
@@ -318,6 +439,12 @@ export async function deleteCartItem(
     if (!data || data.length === 0) return null;
     return getCart(sessionKey);
   }
+  if (!isLocalSqliteAvailable()) {
+    const productId = itemId.replace(/^mem_/, "");
+    const map = memCart.get(sessionKey);
+    if (!map || !map.delete(productId)) return null;
+    return getCart(sessionKey);
+  }
   const deleted = await prisma.cartItem.deleteMany({ where: { id: itemId, sessionKey } });
   if (deleted.count === 0) return null;
   return getCart(sessionKey);
@@ -327,6 +454,10 @@ export async function clearCartItems(sessionKey: string): Promise<CartResponseDT
   if (isSupabaseConfigured()) {
     const sb = getSupabaseAdmin();
     await sb.from("fs_cart_items").delete().eq("session_key", sessionKey);
+    return getCart(sessionKey);
+  }
+  if (!isLocalSqliteAvailable()) {
+    memCart.delete(sessionKey);
     return getCart(sessionKey);
   }
   await prisma.cartItem.deleteMany({ where: { sessionKey } });
@@ -348,6 +479,12 @@ export async function listFavorites(sessionKey: string): Promise<{
     const favorites = (data ?? [])
       .filter((r) => Boolean(r.fs_products))
       .map((r) => mapSbProduct(r.fs_products as unknown as SbProductRow));
+    return { favorites, productIds: favorites.map((p) => p.id) };
+  }
+
+  if (!isLocalSqliteAvailable()) {
+    const set = memFavs.get(sessionKey) ?? new Set<string>();
+    const favorites = FALLBACK_PRODUCTS.filter((p) => set.has(p.id));
     return { favorites, productIds: favorites.map((p) => p.id) };
   }
 
@@ -398,6 +535,22 @@ export async function toggleFavoriteItem(
     }
     const list = await listFavorites(sessionKey);
     return { active, productIds: list.productIds };
+  }
+
+  if (!isLocalSqliteAvailable()) {
+    const exists = FALLBACK_PRODUCTS.some((p) => p.id === productId);
+    if (!exists) return null;
+    const set = memFavs.get(sessionKey) ?? new Set<string>();
+    let active = false;
+    if (set.has(productId)) {
+      set.delete(productId);
+      active = false;
+    } else {
+      set.add(productId);
+      active = true;
+    }
+    memFavs.set(sessionKey, set);
+    return { active, productIds: [...set] };
   }
 
   const product = await prisma.product.findUnique({ where: { id: productId } });
@@ -451,6 +604,10 @@ export async function listOrders(
         quantity: it.quantity as number,
       })),
     }));
+  }
+
+  if (!isLocalSqliteAvailable()) {
+    return memOrders.get(sessionKey) ?? [];
   }
 
   const orders = await prisma.order.findMany({
@@ -542,6 +699,32 @@ export async function createOrderFromCart(params: {
     };
   }
 
+  if (!isLocalSqliteAvailable()) {
+    const cart = await getCart(params.sessionKey);
+    if (cart.items.length === 0) return null;
+    const order: OrderDTO = {
+      id: newId("ord"),
+      orderNumber: generateOrderNumber(),
+      customerName: params.customerName,
+      customerEmail: params.customerEmail,
+      note: params.note || null,
+      totalUzs: cart.totalUzs,
+      status: "DEMO_TASDIQLANDI",
+      createdAt: new Date().toISOString(),
+      items: cart.items.map((ci) => ({
+        id: newId("oi"),
+        productId: ci.productId,
+        productName: ci.product.name,
+        priceUzs: ci.product.priceUzs,
+        quantity: ci.quantity,
+      })),
+    };
+    const existing = memOrders.get(params.sessionKey) ?? [];
+    memOrders.set(params.sessionKey, [order, ...existing].slice(0, 25));
+    memCart.delete(params.sessionKey);
+    return order;
+  }
+
   const cartRows = await prisma.cartItem.findMany({
     where: { sessionKey: params.sessionKey },
     include: { product: true },
@@ -603,6 +786,8 @@ export async function listUserPasskeys(userId: string): Promise<PasskeyDTO[]> {
       lastUsedAt: (p.last_used_at as string | null) ?? null,
     }));
   }
+
+  if (!isLocalSqliteAvailable()) return [];
 
   const rows = await prisma.passkeyCredential.findMany({
     where: { userId },

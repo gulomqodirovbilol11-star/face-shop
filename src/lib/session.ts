@@ -10,14 +10,22 @@ export interface AuthTokenPayload {
   exp: number; // unix seconds
 }
 
+const globalForSecret = globalThis as unknown as {
+  __fsFallbackSecret?: string;
+};
+
 function getSecret(): string {
   const envSecret = process.env.SESSION_SECRET;
   if (envSecret && envSecret.length >= 16) return envSecret;
-  // Deterministic local dev fallback (never used in production when env is set)
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("SESSION_SECRET muhit o'zgaruvchisi sozlanishi shart!");
+  if (!globalForSecret.__fsFallbackSecret) {
+    globalForSecret.__fsFallbackSecret = crypto.randomBytes(32).toString("hex");
+    if (process.env.NODE_ENV === "production") {
+      console.warn(
+        "[FACE_SHOP] SESSION_SECRET sozlanmagan — vaqtinchalik kalit ishlatilmoqda. Production uchun env o'zgaruvchisini qo'shing."
+      );
+    }
   }
-  return "face-shop-local-dev-secret-change-in-production-2026";
+  return globalForSecret.__fsFallbackSecret;
 }
 
 function base64UrlEncode(input: string | Buffer): string {

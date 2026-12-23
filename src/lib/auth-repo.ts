@@ -3,6 +3,12 @@ import { prisma } from "./prisma";
 import { getSupabaseAdmin, isSupabaseConfigured } from "./supabase";
 import type { SessionUserDTO } from "@/types/shop";
 
+function isLocalSqliteAvailable(): boolean {
+  if (process.env.VERCEL === "1" || process.env.VERCEL === "true") return false;
+  const dbUrl = process.env.DATABASE_URL;
+  return Boolean(dbUrl && dbUrl.startsWith("file:"));
+}
+
 function newId(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(8).toString("hex")}`;
 }
@@ -25,6 +31,16 @@ export interface StoredPasskey {
   deviceName: string | null;
 }
 
+// In-memory preview fallback (only when neither Supabase nor local SQLite is configured)
+const gAuthMem = globalThis as unknown as {
+  __fsUsers?: Map<string, StoredUser>;
+  __fsPasskeys?: Map<string, StoredPasskey>;
+  __fsChallenges?: Map<string, { challenge: string; userId: string | null; email: string | null; type: string; expiresAt: number }>;
+};
+const memUsers = (gAuthMem.__fsUsers ??= new Map());
+const memPasskeys = (gAuthMem.__fsPasskeys ??= new Map());
+const memChallenges = (gAuthMem.__fsChallenges ??= new Map());
+
 export async function findUserById(userId: string): Promise<StoredUser | null> {
   if (isSupabaseConfigured()) {
     const sb = getSupabaseAdmin();
@@ -41,6 +57,9 @@ export async function findUserById(userId: string): Promise<StoredUser | null> {
       isDemo: Boolean(u.is_demo),
       passkeyCount: count ?? 0,
     };
+  }
+  if (!isLocalSqliteAvailable()) {
+    return memUsers.get(userId) ?? null;
   }
   const u = await prisma.user.findUnique({
     where: { id: userId },
@@ -73,6 +92,9 @@ export async function findUserByEmail(email: string): Promise<StoredUser | null>
       passkeyCount: count ?? 0,
     };
   }
+  if (!isLocalSqliteAvailable()) {
+    return [...memUsers.values()].find((u) => u.email === email) ?? null;
+  }
   const u = await prisma.user.findUnique({
     where: { email },
     include: { _count: { select: { passkeys: true } } },
@@ -101,6 +123,23 @@ export async function upsertUserByEmail(name: string, email: string): Promise<St
     const id = newId("u");
     await sb.from("fs_users").insert({ id, name, email, is_demo: true });
     return { id, name, email, isDemo: true, passkeyCount: 0 };
+  }
+  if (!isLocalSqliteAvailable()) {
+    const existing = [...memUsers.values()].find((u) => u.email === email);
+    if (existing) {
+      const updated = { ...existing, name };
+      memUsers.set(existing.id, updated);
+      return updated;
+    }
+    const created: StoredUser = {
+      id: newId("u"),
+      name,
+      email,
+      isDemo: true,
+      passkeyCount: 0,
+    };
+    memUsers.set(created.id, created);
+    return created;
   }
 
   const u = await prisma.user.upsert({
@@ -136,6 +175,14 @@ export async function listDemoProfiles(): Promise<
       passkeyCount: 0,
     }));
   }
+  if (!isLocalSqliteAvailable()) {
+    return [...memUsers.values()].slice(0, 10).map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      passkeyCount: u.passkeyCount,
+    }));
+  }
   const users = await prisma.user.findMany({
     where: { isDemo: true },
     select: { id: true, name: true, email: true, _count: { select: { passkeys: true } } },
@@ -151,6 +198,7 @@ export async function listDemoProfiles(): Promise<
 }
 
 export async function mergeGuestToUser(guestKey: string, userId: string): Promise<void> {
+  if (!isSupabaseConfigured() && !isLocalSqliteAvailable()) return;
   const guestSessionKey = `guest:${guestKey}`;
   const userSessionKey = `user:${userId}`;
 
@@ -251,6 +299,9 @@ export async function listPasskeysForUser(userId: string): Promise<StoredPasskey
       deviceName: (p.device_name as string | null) ?? null,
     }));
   }
+  if (!isLocalSqliteAvailable()) {
+    return [...memPasskeys.values()].filter((p) => p.userId === userId);
+  }
   const rows = await prisma.passkeyCredential.findMany({ where: { userId } });
   return rows.map((p) => ({
     id: p.id,
@@ -284,6 +335,13 @@ export async function findPasskeyByCredentialId(credentialId: string): Promise<(
       deviceName: (p.device_name as string | null) ?? null,
       user,
     };
+  }
+  if (!isLocalSqliteAvailable()) {
+    const pk = [...memPasskeys.values()].find((p) => p.credentialId === credentialId);
+    if (!pk) return null;
+    const user = memUsers.get(pk.userId);
+    if (!user) return null;
+    return { ...pk, user };
   }
   const pk = await prisma.passkeyCredential.findUnique({
     where: { credentialId },
@@ -347,6 +405,19 @@ export async function upsertPasskey(params: {
     }
     return;
   }
+  if (!isLocalSqliteAvailable()) {
+    const id = newId("pk");
+    memPasskeys.set(id, {
+      id,
+      userId: params.userId,
+      credentialId: params.credentialId,
+      publicKey: params.publicKey,
+      counter: params.counter,
+      transportsJson: params.transports ? JSON.stringify(params.transports) : null,
+      deviceName: params.deviceName || "Qurilma Passkey",
+    });
+    return;
+  }
 
   await prisma.passkeyCredential.upsert({
     where: { credentialId: params.credentialId },
@@ -377,6 +448,11 @@ export async function updatePasskeyCounter(id: string, counter: number): Promise
       .eq("id", id);
     return;
   }
+  if (!isLocalSqliteAvailable()) {
+    const existing = memPasskeys.get(id);
+    if (existing) memPasskeys.set(id, { ...existing, counter });
+    return;
+  }
   await prisma.passkeyCredential.update({
     where: { id },
     data: { counter, lastUsedAt: new Date() },
@@ -394,6 +470,12 @@ export async function deletePasskeyById(id: string, userId: string): Promise<boo
       .select("id");
     return Boolean(data && data.length > 0);
   }
+  if (!isLocalSqliteAvailable()) {
+    const existing = memPasskeys.get(id);
+    if (!existing || existing.userId !== userId) return false;
+    memPasskeys.delete(id);
+    return true;
+  }
   const deleted = await prisma.passkeyCredential.deleteMany({ where: { id, userId } });
   return deleted.count > 0;
 }
@@ -404,7 +486,8 @@ export async function saveWebAuthnChallenge(params: {
   email: string | null;
   type: "registration" | "authentication";
 }): Promise<void> {
-  const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const expiresMs = Date.now() + 5 * 60 * 1000;
+  const expiresAt = new Date(expiresMs).toISOString();
   if (isSupabaseConfigured()) {
     const sb = getSupabaseAdmin();
     await sb.from("fs_challenges").delete().lt("expires_at", new Date().toISOString());
@@ -422,6 +505,16 @@ export async function saveWebAuthnChallenge(params: {
       email: params.email,
       type: params.type,
       expires_at: expiresAt,
+    });
+    return;
+  }
+  if (!isLocalSqliteAvailable()) {
+    memChallenges.set(params.challenge, {
+      challenge: params.challenge,
+      userId: params.userId,
+      email: params.email,
+      type: params.type,
+      expiresAt: expiresMs,
     });
     return;
   }
@@ -452,7 +545,8 @@ export async function consumeWebAuthnChallenge(params: {
   userId?: string;
   challenge?: string;
 }): Promise<string | null> {
-  const nowIso = new Date().toISOString();
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
   if (isSupabaseConfigured()) {
     const sb = getSupabaseAdmin();
     let q = sb
@@ -468,6 +562,25 @@ export async function consumeWebAuthnChallenge(params: {
     if (!data) return null;
     await sb.from("fs_challenges").delete().eq("id", data.id as string);
     return data.challenge as string;
+  }
+  if (!isLocalSqliteAvailable()) {
+    for (const [key, item] of memChallenges.entries()) {
+      if (item.expiresAt <= now) {
+        memChallenges.delete(key);
+        continue;
+      }
+      const matchType = item.type === params.type;
+      const matchVal = params.challenge
+        ? item.challenge === params.challenge
+        : params.userId
+          ? item.userId === params.userId
+          : true;
+      if (matchType && matchVal) {
+        memChallenges.delete(key);
+        return item.challenge;
+      }
+    }
+    return null;
   }
 
   const row = await prisma.webAuthnChallenge.findFirst({
