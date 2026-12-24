@@ -19,16 +19,18 @@ export function CameraStage({ compact = false, className }: CameraStageProps) {
     faceCount,
     faceBox,
     attachVideoElement,
+    detachVideoElement,
     stream,
   } = useVision();
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
-    attachVideoElement(localVideoRef.current);
+    const el = localVideoRef.current;
+    attachVideoElement(el);
     return () => {
-      // Only clear if unmount is clean; VisionProvider manages stream lifecycle
+      detachVideoElement(el);
     };
-  }, [attachVideoElement, stream]);
+  }, [attachVideoElement, detachVideoElement, stream]);
 
   const statusLabel = (() => {
     switch (status) {

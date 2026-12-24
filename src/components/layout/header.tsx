@@ -40,6 +40,7 @@ export function Header() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setMobileMenuOpen(false);
     if (pathname !== "/") {
       router.push("/#katalog");
     } else {
@@ -237,8 +238,12 @@ export function Header() {
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (pathname !== "/") router.push("/#katalog");
+              }}
               placeholder="Mahsulot qidirish..."
+              aria-label="Mahsulot qidirish"
               className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-sm focus:border-[var(--teal)] focus:outline-none"
             />
           </form>

@@ -2,21 +2,36 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateRegistrationOptions } from "@simplewebauthn/server";
 import type { AuthenticatorTransport } from "@simplewebauthn/server";
 import { getWebAuthnConfig } from "@/lib/webauthn";
+import { getAuthSession } from "@/lib/session";
 import {
+  findUserByEmail,
   listPasskeysForUser,
   saveWebAuthnChallenge,
   upsertUserByEmail,
 } from "@/lib/auth-repo";
 import { webauthnRegisterOptionsSchema } from "@/lib/validation";
-import { handleApiError } from "@/lib/api-response";
+import { apiError, handleApiError } from "@/lib/api-response";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const data = webauthnRegisterOptionsSchema.parse(body);
     const { rpName, rpID } = getWebAuthnConfig(request);
+    const auth = await getAuthSession();
 
-    const user = await upsertUserByEmail(data.name, data.email);
+    const existingUser = await findUserByEmail(data.email);
+    if (existingUser && auth?.userId !== existingUser.id && existingUser.passkeyCount > 0) {
+      return apiError(
+        "Ushbu email uchun Passkey allaqachon ulangan. Yangi Passkey qo'shish uchun avval tizimga kiring.",
+        403,
+        "FORBIDDEN"
+      );
+    }
+
+    const user =
+      existingUser && auth?.userId !== existingUser.id
+        ? existingUser
+        : await upsertUserByEmail(data.name, data.email);
     const passkeys = await listPasskeysForUser(user.id);
 
     const excludeCredentials = passkeys.map((pk) => {

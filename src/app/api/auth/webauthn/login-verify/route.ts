@@ -5,26 +5,23 @@ import type {
   AuthenticatorTransport,
 } from "@simplewebauthn/server";
 import { base64UrlToUint8Array, getWebAuthnConfig } from "@/lib/webauthn";
-import { setAuthCookie } from "@/lib/session";
+import { getOrCreateGuestSessionKey, setAuthCookie } from "@/lib/session";
 import {
   consumeWebAuthnChallenge,
   findPasskeyByCredentialId,
+  mergeGuestToUser,
   toSessionUserDTO,
   updatePasskeyCounter,
 } from "@/lib/auth-repo";
+import { webauthnLoginVerifySchema } from "@/lib/validation";
 import { apiError, handleApiError } from "@/lib/api-response";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as {
-      response?: AuthenticationResponseJSON;
-      challenge?: string;
-    };
-    if (!body?.response?.id) {
-      return apiError("Autentifikatsiya javobi noto'g'ri", 400);
-    }
+    const body = await request.json();
+    const data = webauthnLoginVerifySchema.parse(body);
 
-    const passkey = await findPasskeyByCredentialId(body.response.id);
+    const passkey = await findPasskeyByCredentialId(data.response.id);
     if (!passkey) {
       return apiError("Passkey bazadan topilmadi", 404, "PASSKEY_NOT_FOUND");
     }
@@ -32,7 +29,7 @@ export async function POST(request: NextRequest) {
     const challenge = await consumeWebAuthnChallenge({
       type: "authentication",
       userId: passkey.userId,
-      challenge: body.challenge,
+      challenge: data.challenge,
     });
     if (!challenge) {
       return apiError(
@@ -53,7 +50,7 @@ export async function POST(request: NextRequest) {
 
     const { origin, rpID } = getWebAuthnConfig(request);
     const verification = await verifyAuthenticationResponse({
-      response: body.response,
+      response: data.response as unknown as AuthenticationResponseJSON,
       expectedChallenge: challenge,
       expectedOrigin: origin,
       expectedRPID: rpID,
@@ -71,6 +68,8 @@ export async function POST(request: NextRequest) {
     }
 
     await updatePasskeyCounter(passkey.id, verification.authenticationInfo.newCounter);
+    const guestKey = await getOrCreateGuestSessionKey();
+    await mergeGuestToUser(guestKey, passkey.userId);
     await setAuthCookie({ userId: passkey.userId, authMethod: "passkey" });
 
     return NextResponse.json({

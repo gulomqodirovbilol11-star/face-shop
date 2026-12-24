@@ -168,12 +168,28 @@ export async function listDemoProfiles(): Promise<
       .eq("is_demo", true)
       .order("updated_at", { ascending: false })
       .limit(10);
-    return (data ?? []).map((u) => ({
-      id: u.id as string,
-      name: u.name as string,
-      email: u.email as string,
-      passkeyCount: 0,
-    }));
+    const rows = data ?? [];
+    const userIds = rows.map((u) => u.id as string);
+    const counts = new Map<string, number>();
+    if (userIds.length > 0) {
+      const { data: pkRows } = await sb
+        .from("fs_passkeys")
+        .select("user_id")
+        .in("user_id", userIds);
+      for (const pk of pkRows ?? []) {
+        const uid = pk.user_id as string;
+        counts.set(uid, (counts.get(uid) ?? 0) + 1);
+      }
+    }
+    return rows.map((u) => {
+      const id = u.id as string;
+      return {
+        id,
+        name: u.name as string,
+        email: u.email as string,
+        passkeyCount: counts.get(id) ?? 0,
+      };
+    });
   }
   if (!isLocalSqliteAvailable()) {
     return [...memUsers.values()].slice(0, 10).map((u) => ({

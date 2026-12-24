@@ -67,3 +67,28 @@ export const webauthnLoginOptionsSchema = z.object({
     .transform((v) => v.toLowerCase())
     .optional(),
 });
+
+const webauthnBaseResponseSchema = z
+  .object({
+    id: z.string().min(1, "Credential ID kiritilishi shart"),
+    rawId: z.string().min(1, "Credential rawId kiritilishi shart"),
+    type: z.literal("public-key"),
+    response: z.record(z.unknown()),
+  })
+  .passthrough();
+
+export const webauthnRegisterVerifySchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("To'g'ri email manzil kiriting")
+    .max(100, "Email juda uzun")
+    .transform((v) => v.toLowerCase()),
+  deviceName: z.string().trim().max(60).optional(),
+  response: webauthnBaseResponseSchema,
+});
+
+export const webauthnLoginVerifySchema = z.object({
+  response: webauthnBaseResponseSchema,
+  challenge: z.string().min(1).optional(),
+});

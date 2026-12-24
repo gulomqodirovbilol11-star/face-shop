@@ -46,8 +46,16 @@ export function FaceEntryModal() {
 
   if (!isEntryModalOpen) return null;
 
-  const handleDemoSubmit = async (e: React.FormEvent) => {
+  const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (tab === "passkey") {
+      void handlePasskeyLogin();
+      return;
+    }
+    void handleDemoSubmit();
+  };
+
+  const handleDemoSubmit = async () => {
     setSubmitting(true);
     const logged = await loginDemo(name, email);
     setSubmitting(false);
@@ -272,7 +280,7 @@ export function FaceEntryModal() {
               </div>
             )}
 
-            <form onSubmit={handleDemoSubmit} className="space-y-3">
+            <form onSubmit={handleFormSubmit} className="space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold">Ism</label>
                 <input

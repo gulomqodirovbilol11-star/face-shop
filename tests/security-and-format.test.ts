@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { calculateDeliveryUzs, formatUzs, parseSpecsJson } from "../src/lib/format";
 import { createAuthToken, verifyAuthToken } from "../src/lib/session";
-import { checkoutOrderSchema, demoLoginSchema } from "../src/lib/validation";
+import {
+  checkoutOrderSchema,
+  demoLoginSchema,
+  webauthnLoginVerifySchema,
+  webauthnRegisterVerifySchema,
+} from "../src/lib/validation";
 
 const TEST_SECRET = "unit-test-hmac-secret-at-least-32-chars-long";
 
@@ -95,5 +100,47 @@ describe("validation guardrails", () => {
       expect(good.data.name).toBe("Bilol");
       expect(good.data.email).toBe("bilol@example.com");
     }
+  });
+
+  it("validates WebAuthn verify payloads strictly", () => {
+    expect(
+      webauthnRegisterVerifySchema.safeParse({
+        email: "ali@example.com",
+        response: { id: "abc" },
+      }).success
+    ).toBe(false);
+
+    const regGood = webauthnRegisterVerifySchema.safeParse({
+      email: "  ALI@EXAMPLE.COM ",
+      deviceName: "Laptop",
+      response: {
+        id: "cred-1",
+        rawId: "cred-1",
+        type: "public-key",
+        response: { clientDataJSON: "abc", attestationObject: "def" },
+      },
+    });
+    expect(regGood.success).toBe(true);
+    if (regGood.success) {
+      expect(regGood.data.email).toBe("ali@example.com");
+    }
+
+    expect(
+      webauthnLoginVerifySchema.safeParse({
+        response: { id: "", rawId: "", type: "other", response: {} },
+      }).success
+    ).toBe(false);
+
+    expect(
+      webauthnLoginVerifySchema.safeParse({
+        challenge: "challenge-123",
+        response: {
+          id: "cred-1",
+          rawId: "cred-1",
+          type: "public-key",
+          response: { clientDataJSON: "abc", authenticatorData: "def", signature: "ghi" },
+        },
+      }).success
+    ).toBe(true);
   });
 });

@@ -57,12 +57,13 @@ interface VisionContextValue {
   togglePause: () => void;
   stopCamera: () => void;
   attachVideoElement: (el: HTMLVideoElement | null) => void;
+  detachVideoElement: (el: HTMLVideoElement | null) => void;
   stream: MediaStream | null;
   lastActionLabel: string | null;
 }
 
 const MEDIAPIPE_WASM_CDN =
-  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 const FACE_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 const HAND_MODEL_URL =
@@ -169,6 +170,13 @@ export function VisionProvider({ children }: { children: React.ReactNode }) {
     if (el && streamRef.current) {
       el.srcObject = streamRef.current;
       void el.play().catch(() => {});
+    }
+  }, []);
+
+  const detachVideoElement = useCallback((el: HTMLVideoElement | null) => {
+    if (el && videoRef.current === el) {
+      el.srcObject = null;
+      videoRef.current = null;
     }
   }, []);
 
@@ -458,6 +466,7 @@ export function VisionProvider({ children }: { children: React.ReactNode }) {
         togglePause,
         stopCamera,
         attachVideoElement,
+        detachVideoElement,
         stream,
         lastActionLabel,
       }}
