@@ -39,7 +39,9 @@ interface ShopContextValue {
   logout: () => Promise<void>;
   setUserDirect: (user: SessionUserDTO | null) => void;
   selectNextProduct: () => ProductDTO | null;
+  selectPreviousProduct: () => ProductDTO | null;
   addSelectedProductToCart: () => Promise<void>;
+  toggleSelectedProductFavorite: () => Promise<void>;
 }
 
 const EMPTY_CART: CartResponseDTO = {
@@ -132,7 +134,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
 
-    Promise.all([refreshCart(), refreshFavorites(), refreshSession()]).finally(() => {
+    Promise.all([
+      refreshCart(),
+      refreshFavorites(),
+      refreshSession(),
+      fetch("/api/products", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { products?: ProductDTO[] } | null) => {
+          if (data?.products && data.products.length > 0) {
+            setCatalogProducts((prev) => (prev.length > 0 ? prev : data.products!));
+          }
+        })
+        .catch(() => {}),
+    ]).finally(() => {
       setIsLoadingInitial(false);
     });
   }, [refreshCart, refreshFavorites, refreshSession]);
@@ -285,6 +299,20 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     return item;
   }, [catalogProducts, selectedProductIndex]);
 
+  const selectPreviousProduct = useCallback((): ProductDTO | null => {
+    if (catalogProducts.length === 0) return null;
+    const prevIdx =
+      (selectedProductIndex - 1 + catalogProducts.length) % catalogProducts.length;
+    setSelectedProductIndex(prevIdx);
+    const item = catalogProducts[prevIdx];
+    const el = document.querySelector(`[data-product-slug="${item.slug}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    toast.message(`Tanlandi: ${item.name}`, { duration: 1500 });
+    return item;
+  }, [catalogProducts, selectedProductIndex]);
+
   const addSelectedProductToCart = useCallback(async () => {
     const product = catalogProducts[selectedProductIndex];
     if (!product) {
@@ -293,6 +321,15 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     }
     await addToCart(product, 1);
   }, [addToCart, catalogProducts, selectedProductIndex]);
+
+  const toggleSelectedProductFavorite = useCallback(async () => {
+    const product = catalogProducts[selectedProductIndex];
+    if (!product) {
+      toast.info("Avval katalogdan mahsulot tanlang");
+      return;
+    }
+    await toggleFavorite(product);
+  }, [catalogProducts, selectedProductIndex, toggleFavorite]);
 
   return (
     <ShopContext.Provider
@@ -320,7 +357,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         logout,
         setUserDirect,
         selectNextProduct,
+        selectPreviousProduct,
         addSelectedProductToCart,
+        toggleSelectedProductFavorite,
       }}
     >
       {children}

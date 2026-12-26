@@ -94,7 +94,7 @@ describe("gesture-engine state machine", () => {
     expect(switched.nextState.candidate).toBe("FIST");
   });
 
-  it("classifies OPEN_PALM, TWO_FINGERS, PINCH, FIST and NONE accurately", () => {
+  it("classifies all 9 actionable gestures and NONE accurately", () => {
     expect(classifyHandLandmarks(null)).toBe("NONE");
     expect(classifyHandLandmarks([])).toBe("NONE");
 
@@ -105,6 +105,16 @@ describe("gesture-engine state machine", () => {
     });
     expect(classifyHandLandmarks(openPalm)).toBe("OPEN_PALM");
 
+    // 1 finger (index up, others curled)
+    const oneFinger = makeHand({
+      4: [0.52, 0.67],
+      3: [0.5, 0.66],
+      12: [0.5, 0.62],
+      16: [0.56, 0.62],
+      20: [0.62, 0.66],
+    });
+    expect(classifyHandLandmarks(oneFinger)).toBe("ONE_FINGER");
+
     // 2 fingers (index + middle up, others curled)
     const twoFingers = makeHand({
       4: [0.52, 0.66],
@@ -114,6 +124,23 @@ describe("gesture-engine state machine", () => {
     });
     expect(classifyHandLandmarks(twoFingers)).toBe("TWO_FINGERS");
 
+    // 3 fingers (index + middle + ring up, pinky curled)
+    const threeFingers = makeHand({
+      4: [0.52, 0.66],
+      3: [0.5, 0.66],
+      20: [0.62, 0.66],
+    });
+    expect(classifyHandLandmarks(threeFingers)).toBe("THREE_FINGERS");
+
+    // Rock sign (index + pinky up, middle + ring curled)
+    const rockSign = makeHand({
+      4: [0.52, 0.66],
+      3: [0.5, 0.66],
+      12: [0.5, 0.62],
+      16: [0.56, 0.62],
+    });
+    expect(classifyHandLandmarks(rockSign)).toBe("ROCK_SIGN");
+
     // Pinch (thumb tip very close to index tip)
     const pinch = makeHand({
       4: [0.43, 0.36],
@@ -121,7 +148,19 @@ describe("gesture-engine state machine", () => {
     });
     expect(classifyHandLandmarks(pinch)).toBe("PINCH");
 
-    // Fist (all fingertips close to wrist / curled)
+    // Thumb up (4 main fingers curled, thumb extended upward above IP and index MCP)
+    const thumbUp = makeHand({
+      2: [0.4, 0.66],
+      3: [0.34, 0.56],
+      4: [0.28, 0.42],
+      8: [0.44, 0.63],
+      12: [0.5, 0.62],
+      16: [0.56, 0.63],
+      20: [0.62, 0.66],
+    });
+    expect(classifyHandLandmarks(thumbUp)).toBe("THUMB_UP");
+
+    // Fist (all fingertips close to wrist / curled, thumb tucked)
     const fist = makeHand({
       4: [0.52, 0.67],
       3: [0.5, 0.66],
@@ -131,5 +170,44 @@ describe("gesture-engine state machine", () => {
       20: [0.62, 0.66],
     });
     expect(classifyHandLandmarks(fist)).toBe("FIST");
+
+    // Middle finger only (index, ring, pinky curled) -> MIDDLE_FINGER
+    const middleFinger = makeHand({
+      4: [0.44, 0.62], // thumb tucked near curled index — must NOT trigger PINCH
+      3: [0.46, 0.64],
+      8: [0.44, 0.63],
+      16: [0.56, 0.63],
+      20: [0.62, 0.66],
+    });
+    expect(classifyHandLandmarks(middleFinger)).toBe("MIDDLE_FINGER");
+  });
+
+  it("requires 1000ms hold and latch reset for MIDDLE_FINGER", () => {
+    let state = createInitialGestureState();
+    state = stepGestureState(state, "MIDDLE_FINGER", 0).nextState;
+    expect(stepGestureState(state, "MIDDLE_FINGER", 500).triggered).toBeNull();
+
+    const fired = stepGestureState(state, "MIDDLE_FINGER", HOLD_DURATION_MS);
+    expect(fired.triggered).toBe("MIDDLE_FINGER");
+    expect(fired.nextState.needsNeutralReset).toBe(true);
+
+    expect(stepGestureState(fired.nextState, "MIDDLE_FINGER", 2500).triggered).toBeNull();
+  });
+
+  it("supports latch reset across new gestures", () => {
+    let state = createInitialGestureState();
+    state = stepGestureState(state, "THUMB_UP", 0).nextState;
+    const fired = stepGestureState(state, "THUMB_UP", HOLD_DURATION_MS);
+    expect(fired.triggered).toBe("THUMB_UP");
+    expect(fired.nextState.needsNeutralReset).toBe(true);
+
+    // Must return to neutral before ROCK_SIGN can trigger
+    const blocked = stepGestureState(fired.nextState, "ROCK_SIGN", 2500);
+    expect(blocked.triggered).toBeNull();
+
+    const reset = stepGestureState(blocked.nextState, "NEUTRAL", 2600);
+    const arm = stepGestureState(reset.nextState, "ROCK_SIGN", 2700);
+    const fired2 = stepGestureState(arm.nextState, "ROCK_SIGN", 2700 + HOLD_DURATION_MS);
+    expect(fired2.triggered).toBe("ROCK_SIGN");
   });
 });

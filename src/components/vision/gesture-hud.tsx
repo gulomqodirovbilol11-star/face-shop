@@ -1,24 +1,31 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
   Hand,
+  Heart,
+  Mic,
   Pause,
   Play,
   ScanFace,
+  ShoppingBag,
   ShoppingCart,
+  SkipBack,
   SkipForward,
   Square,
   RotateCcw,
 } from "lucide-react";
 import { useVision } from "@/components/providers/vision-provider";
 import { useShop } from "@/components/providers/shop-provider";
+import { useVoice } from "@/components/providers/voice-provider";
 import { GESTURE_META, isActionableGesture } from "@/lib/gesture-engine";
 import { cn } from "@/lib/format";
 import { CameraStage } from "./camera-stage";
 
 export function GestureHud() {
+  const router = useRouter();
   const {
     mode,
     status,
@@ -31,8 +38,15 @@ export function GestureHud() {
     stopCamera,
     openEntryModal,
     lastActionLabel,
+    closePageByGesture,
   } = useVision();
-  const { selectNextProduct, addSelectedProductToCart } = useShop();
+  const {
+    selectNextProduct,
+    selectPreviousProduct,
+    addSelectedProductToCart,
+    toggleSelectedProductFavorite,
+  } = useShop();
+  const { toggleListening, setPanelOpen: setVoicePanelOpen } = useVoice();
 
   const progressPct = Math.round(gestureState.progress * 100);
   const currentMeta = isActionableGesture(observedGesture)
@@ -171,10 +185,10 @@ export function GestureHud() {
               )}
             </div>
 
-            {/* Manual fallback buttons (PDF Mission 05: har bir harakat uchun oddiy tugma) */}
+            {/* Manual fallback buttons (har bir 9 ta qo'l ishorasi uchun oddiy tugma) */}
             <div>
               <p className="mb-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                Oddiy tugma bilan boshqaruv
+                Oddiy tugma bilan boshqaruv (9 ta)
               </p>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -187,6 +201,14 @@ export function GestureHud() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => selectPreviousProduct()}
+                  className="flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[11px] font-semibold hover:border-[var(--teal)] hover:text-[var(--teal)] transition-colors"
+                >
+                  <SkipBack className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
+                  <span className="truncate">1: Oldingi</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => selectNextProduct()}
                   className="flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[11px] font-semibold hover:border-[var(--teal)] hover:text-[var(--teal)] transition-colors"
                 >
@@ -195,11 +217,38 @@ export function GestureHud() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => void toggleSelectedProductFavorite()}
+                  className="flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[11px] font-semibold hover:border-[var(--teal)] hover:text-[var(--teal)] transition-colors"
+                >
+                  <Heart className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
+                  <span className="truncate">3: Sevimli</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => void addSelectedProductToCart()}
                   className="flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[11px] font-semibold hover:border-[var(--teal)] hover:text-[var(--teal)] transition-colors"
                 >
                   <ShoppingCart className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
-                  <span className="truncate">Pinch: Savat</span>
+                  <span className="truncate">Pinch: Savat+</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoicePanelOpen(true);
+                    toggleListening();
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[11px] font-semibold hover:border-[var(--teal)] hover:text-[var(--teal)] transition-colors"
+                >
+                  <Mic className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
+                  <span className="truncate">👍: Ovoz</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/cart")}
+                  className="flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[11px] font-semibold hover:border-[var(--teal)] hover:text-[var(--teal)] transition-colors"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
+                  <span className="truncate">🤘: Savat</span>
                 </button>
                 <button
                   type="button"
@@ -208,6 +257,14 @@ export function GestureHud() {
                 >
                   <Pause className="h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
                   <span className="truncate">Musht: Pauza</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={closePageByGesture}
+                  className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-2 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors"
+                >
+                  <span aria-hidden="true">🖕</span>
+                  <span className="truncate">O&apos;rta barmoq: Sahifani yopish</span>
                 </button>
               </div>
             </div>

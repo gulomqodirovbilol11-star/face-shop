@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useShop } from "@/components/providers/shop-provider";
+import { useVoice } from "@/components/providers/voice-provider";
 import { formatUzs } from "@/lib/format";
 import type { OrderDTO } from "@/types/shop";
 
@@ -25,6 +26,7 @@ export default function CartPage() {
     refreshCart,
     isLoadingInitial,
   } = useShop();
+  const { registerOrderConfirmHandler, awaitingOrderConfirm } = useVoice();
 
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
@@ -40,11 +42,11 @@ export default function CartPage() {
     }
   }, [user]);
 
-  const handleCheckout = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!confirmedByUser) {
-      toast.error("Buyurtmani tasdiqlash katakchasini belgilang");
-      return;
+  const submitOrder = useCallback(async (): Promise<boolean> => {
+    const cleanName = customerName.trim();
+    const cleanEmail = customerEmail.trim();
+    if (cart.items.length === 0 || cleanName.length < 2 || !cleanEmail.includes("@")) {
+      return false;
     }
 
     setSubmitting(true);
@@ -53,8 +55,8 @@ export default function CartPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerName,
-          customerEmail,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
           note: note.trim() || undefined,
           confirmedByUser: true,
         }),
@@ -62,7 +64,7 @@ export default function CartPage() {
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error || "Buyurtma rasmiylashtirilmadi");
-        return;
+        return false;
       }
 
       setCreatedOrder(data.order as OrderDTO);
@@ -70,11 +72,27 @@ export default function CartPage() {
       setNote("");
       await refreshCart();
       toast.success("Demo buyurtma saqlandi!");
+      return true;
     } catch {
       toast.error("Tarmoq xatoligi — qayta urinib ko'ring");
+      return false;
     } finally {
       setSubmitting(false);
     }
+  }, [cart.items.length, customerEmail, customerName, note, refreshCart]);
+
+  useEffect(() => {
+    registerOrderConfirmHandler(submitOrder);
+    return () => registerOrderConfirmHandler(null);
+  }, [registerOrderConfirmHandler, submitOrder]);
+
+  const handleCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!confirmedByUser) {
+      toast.error("Buyurtmani tasdiqlash katakchasini belgilang");
+      return;
+    }
+    await submitOrder();
   };
 
   if (createdOrder) {
@@ -248,6 +266,13 @@ export default function CartPage() {
               className="bento-card p-5 space-y-4 sticky top-20"
             >
               <h2 className="text-lg font-extrabold">Buyurtma xulosasi</h2>
+
+              {awaitingOrderConfirm && (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  Ovozli tasdiq kutilmoqda: ism va emailni tekshiring, so&apos;ng
+                  &quot;Tasdiqlayman&quot; deng yoki pastdagi tugmani bosing.
+                </div>
+              )}
 
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between text-[var(--ink-muted)]">

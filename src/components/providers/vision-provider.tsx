@@ -8,16 +8,19 @@ import {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   classifyHandLandmarks,
   createInitialGestureState,
   HOLD_DURATION_MS,
   stepGestureState,
+  type ActionableGesture,
   type GestureState,
   type HandGesture,
 } from "@/lib/gesture-engine";
 import { useShop } from "./shop-provider";
+import { useVoice } from "./voice-provider";
 
 export type VisionMode = "off" | "face" | "gesture";
 export type CameraStatus =
@@ -60,6 +63,9 @@ interface VisionContextValue {
   detachVideoElement: (el: HTMLVideoElement | null) => void;
   stream: MediaStream | null;
   lastActionLabel: string | null;
+  isPageClosed: boolean;
+  closePageByGesture: () => void;
+  reopenPage: () => void;
 }
 
 const MEDIAPIPE_WASM_CDN =
@@ -75,7 +81,14 @@ const DETECT_INTERVAL_MS = 140;
 const VisionContext = createContext<VisionContextValue | null>(null);
 
 export function VisionProvider({ children }: { children: React.ReactNode }) {
-  const { selectNextProduct, addSelectedProductToCart } = useShop();
+  const router = useRouter();
+  const {
+    selectNextProduct,
+    selectPreviousProduct,
+    addSelectedProductToCart,
+    toggleSelectedProductFavorite,
+  } = useShop();
+  const { toggleListening, stopAll, registerEntryModalOpener, setPanelOpen } = useVoice();
 
   const [mode, setMode] = useState<VisionMode>("off");
   const [status, setStatus] = useState<CameraStatus>("idle");
@@ -91,6 +104,7 @@ export function VisionProvider({ children }: { children: React.ReactNode }) {
   const [isHudExpanded, setHudExpanded] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [lastActionLabel, setLastActionLabel] = useState<string | null>(null);
+  const [isPageClosed, setPageClosed] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hiddenVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -100,7 +114,14 @@ export function VisionProvider({ children }: { children: React.ReactNode }) {
   const pausedRef = useRef(false);
   const gestureStateRef = useRef<GestureState>(createInitialGestureState());
   const selectNextRef = useRef(selectNextProduct);
+  const selectPrevRef = useRef(selectPreviousProduct);
   const addSelectedRef = useRef(addSelectedProductToCart);
+  const toggleFavRef = useRef(toggleSelectedProductFavorite);
+  const toggleVoiceRef = useRef(toggleListening);
+  const stopVoiceRef = useRef(stopAll);
+  const openVoicePanelRef = useRef(setPanelOpen);
+  const routerRef = useRef(router);
+  const closePageRef = useRef<() => void>(() => {});
 
   // Strict single-detector refs — never run both simultaneously!
   const faceDetectorRef = useRef<
@@ -115,8 +136,36 @@ export function VisionProvider({ children }: { children: React.ReactNode }) {
   }, [selectNextProduct]);
 
   useEffect(() => {
+    selectPrevRef.current = selectPreviousProduct;
+  }, [selectPreviousProduct]);
+
+  useEffect(() => {
     addSelectedRef.current = addSelectedProductToCart;
   }, [addSelectedProductToCart]);
+
+  useEffect(() => {
+    toggleFavRef.current = toggleSelectedProductFavorite;
+  }, [toggleSelectedProductFavorite]);
+
+  useEffect(() => {
+    toggleVoiceRef.current = toggleListening;
+  }, [toggleListening]);
+
+  useEffect(() => {
+    stopVoiceRef.current = stopAll;
+  }, [stopAll]);
+
+  useEffect(() => {
+    openVoicePanelRef.current = setPanelOpen;
+  }, [setPanelOpen]);
+
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
+
+  useEffect(() => {
+    registerEntryModalOpener(() => setEntryModalOpen(true));
+  }, [registerEntryModalOpener]);
 
   const stopLoop = useCallback(() => {
     if (timerRef.current) {
@@ -246,29 +295,73 @@ export function VisionProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const triggerGestureAction = useCallback(
-    (gesture: Exclude<HandGesture, "NONE" | "NEUTRAL">) => {
-      if (gesture === "OPEN_PALM") {
-        setEntryModalOpen(true);
-        setLastActionLabel("5 barmoq → Kirish oynasi ochildi");
-        toast.info("Ochiq kaft: kamerali kirish oynasi ochildi");
-      } else if (gesture === "TWO_FINGERS") {
-        const p = selectNextRef.current();
-        setLastActionLabel(
-          p ? `2 barmoq → ${p.name}` : "2 barmoq → Keyingi mahsulot"
-        );
-      } else if (gesture === "PINCH") {
-        void addSelectedRef.current();
-        setLastActionLabel("Pinch → Savatga 1 marta qo'shildi");
-      } else if (gesture === "FIST") {
-        pausedRef.current = true;
-        setStatus("paused");
-        setLastActionLabel("Musht → Boshqaruv pauza qilindi");
-        toast.warning("Qo'l boshqaruvi pauza qilindi");
+  const closePageByGesture = useCallback(() => {
+    stopCamera();
+    stopVoiceRef.current();
+    setEntryModalOpen(false);
+    setLastActionLabel("🖕 O'rta barmoq → Sahifa yopilmoqda");
+    if (typeof window !== "undefined") {
+      try {
+        window.close();
+      } catch {
+        // Browsers block window.close() for tabs not opened by JS
       }
-    },
-    []
-  );
+      window.setTimeout(() => {
+        if (!window.closed) {
+          setPageClosed(true);
+        }
+      }, 150);
+    } else {
+      setPageClosed(true);
+    }
+  }, [stopCamera]);
+
+  const reopenPage = useCallback(() => {
+    setPageClosed(false);
+  }, []);
+
+  useEffect(() => {
+    closePageRef.current = closePageByGesture;
+  }, [closePageByGesture]);
+
+  const triggerGestureAction = useCallback((gesture: ActionableGesture) => {
+    if (gesture === "OPEN_PALM") {
+      setEntryModalOpen(true);
+      setLastActionLabel("5 barmoq → Kirish oynasi ochildi");
+      toast.info("Ochiq kaft: kamerali kirish oynasi ochildi");
+    } else if (gesture === "ONE_FINGER") {
+      const p = selectPrevRef.current();
+      setLastActionLabel(
+        p ? `1 barmoq → ${p.name}` : "1 barmoq → Oldingi mahsulot"
+      );
+    } else if (gesture === "TWO_FINGERS") {
+      const p = selectNextRef.current();
+      setLastActionLabel(
+        p ? `2 barmoq → ${p.name}` : "2 barmoq → Keyingi mahsulot"
+      );
+    } else if (gesture === "THREE_FINGERS") {
+      void toggleFavRef.current();
+      setLastActionLabel("3 barmoq → Sevimlilar yangilandi");
+    } else if (gesture === "PINCH") {
+      void addSelectedRef.current();
+      setLastActionLabel("Pinch → Savatga 1 marta qo'shildi");
+    } else if (gesture === "THUMB_UP") {
+      openVoicePanelRef.current(true);
+      toggleVoiceRef.current();
+      setLastActionLabel("👍 Bosh barmoq → Ovozli boshqaruv");
+    } else if (gesture === "ROCK_SIGN") {
+      routerRef.current.push("/cart");
+      setLastActionLabel("🤘 Rock → Savat sahifasi ochildi");
+      toast.info("Savat sahifasi ochildi");
+    } else if (gesture === "FIST") {
+      pausedRef.current = true;
+      setStatus("paused");
+      setLastActionLabel("Musht → Boshqaruv pauza qilindi");
+      toast.warning("Qo'l boshqaruvi pauza qilindi");
+    } else if (gesture === "MIDDLE_FINGER") {
+      closePageRef.current();
+    }
+  }, []);
 
   const startFaceDetection = useCallback(async () => {
     stopLoop();
@@ -469,9 +562,49 @@ export function VisionProvider({ children }: { children: React.ReactNode }) {
         detachVideoElement,
         stream,
         lastActionLabel,
+        isPageClosed,
+        closePageByGesture,
+        reopenPage,
       }}
     >
       {children}
+      {isPageClosed && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sahifa yopildi"
+          className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-950 px-6 text-center text-slate-100"
+        >
+          <div className="max-w-md space-y-4 rounded-2xl border border-rose-500/40 bg-slate-900 p-7 shadow-2xl">
+            <div className="text-4xl" aria-hidden="true">
+              🖕
+            </div>
+            <h2 className="text-xl font-extrabold text-white">
+              Sahifa yopildi
+            </h2>
+            <p className="text-sm leading-relaxed text-slate-300">
+              O&apos;rta barmoq ishorasi aniqlandi — kamera va ovozli boshqaruv
+              to&apos;xtatildi. Brauzer foydalanuvchi ochgan oddiy tabni
+              avtomatik yopishni bloklagani uchun tabni{" "}
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-tech text-xs text-rose-300">
+                Ctrl+W
+              </kbd>{" "}
+              yoki{" "}
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-tech text-xs text-rose-300">
+                Cmd+W
+              </kbd>{" "}
+              bilan yopishingiz mumkin.
+            </p>
+            <button
+              type="button"
+              onClick={reopenPage}
+              className="rounded-xl bg-[var(--teal)] px-5 py-2.5 text-sm font-bold text-white hover:bg-[var(--teal-hover)] transition-colors"
+            >
+              Qayta ochish
+            </button>
+          </div>
+        </div>
+      )}
     </VisionContext.Provider>
   );
 }

@@ -7,6 +7,7 @@ import {
   Camera,
   Heart,
   Menu,
+  Mic,
   Moon,
   Search,
   ShoppingBag,
@@ -21,6 +22,7 @@ import {
 } from "@/components/providers/theme-provider";
 import { useShop } from "@/components/providers/shop-provider";
 import { useVision } from "@/components/providers/vision-provider";
+import { useVoice } from "@/components/providers/voice-provider";
 import { cn } from "@/lib/format";
 
 export function Header() {
@@ -29,6 +31,7 @@ export function Header() {
   const { theme, toggleTheme, fontSize, setFontSize } = useTheme();
   const { cart, favoriteIds, user, searchQuery, setSearchQuery } = useShop();
   const { mode, openEntryModal } = useVision();
+  const { status: voiceStatus, toggleListening } = useVoice();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navLinks = [
@@ -121,6 +124,23 @@ export function Header() {
 
           <button
             type="button"
+            onClick={toggleListening}
+            title="Ovozli boshqaruv (STT / TTS)"
+            aria-label="Ovozli boshqaruv"
+            className={cn(
+              "flex h-10 w-10 items-center justify-center rounded-xl border transition-colors",
+              voiceStatus === "listening"
+                ? "border-rose-500 bg-rose-600 text-white animate-pulse"
+                : voiceStatus === "speaking" || voiceStatus === "processing"
+                  ? "border-[var(--teal)] bg-[var(--teal-soft)] text-[var(--teal)]"
+                  : "border-[var(--border)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--teal)]"
+            )}
+          >
+            <Mic className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={openEntryModal}
             className={cn(
               "ml-1 flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap",
@@ -192,6 +212,21 @@ export function Header() {
               </span>
             )}
           </Link>
+          <button
+            type="button"
+            onClick={toggleListening}
+            aria-label="Ovozli boshqaruv"
+            className={cn(
+              "flex h-9 w-9 items-center justify-center rounded-xl border transition-colors",
+              voiceStatus === "listening"
+                ? "border-rose-500 bg-rose-600 text-white animate-pulse"
+                : voiceStatus === "speaking" || voiceStatus === "processing"
+                  ? "border-[var(--teal)] bg-[var(--teal-soft)] text-[var(--teal)]"
+                  : "border-[var(--border)] text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+            )}
+          >
+            <Mic className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={openEntryModal}

@@ -127,8 +127,8 @@ export function HomeShowroom({ initialProducts }: HomeShowroomProps) {
 
             <p className="max-w-xl text-sm text-[var(--ink-muted)] leading-relaxed sm:text-base">
               Zamonaviy texnika va aksessuarlar do&apos;koni. Yuz mavjudligini
-              tekshirish, haqiqiy Passkey/Face ID kirish va qo&apos;l ishoralari
-              orqali teginmasdan xarid qilish.
+              tekshirish, haqiqiy Passkey/Face ID kirish, 9 ta qo&apos;l ishorasi
+              va ovozli boshqaruv (STT/TTS) orqali teginmasdan xarid qilish.
             </p>
           </div>
 
@@ -166,7 +166,7 @@ export function HomeShowroom({ initialProducts }: HomeShowroomProps) {
             </div>
             <div>
               <span className="block font-mono-tech text-lg font-extrabold text-[var(--ink)] sm:text-xl">
-                4 ta
+                9 ta
               </span>
               <span className="text-[11px] text-[var(--ink-muted)]">
                 Qo&apos;l ishorasi
@@ -246,18 +246,33 @@ export function HomeShowroom({ initialProducts }: HomeShowroomProps) {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
-              <div className="rounded-xl bg-white/5 px-2.5 py-2 border border-white/10">
+            <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-300">
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
                 <strong className="text-teal-300">5 barmoq:</strong> Kirish oynasi
               </div>
-              <div className="rounded-xl bg-white/5 px-2.5 py-2 border border-white/10">
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
+                <strong className="text-teal-300">1 barmoq:</strong> Oldingi tovar
+              </div>
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
                 <strong className="text-teal-300">2 barmoq:</strong> Keyingi tovar
               </div>
-              <div className="rounded-xl bg-white/5 px-2.5 py-2 border border-white/10">
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
+                <strong className="text-teal-300">3 barmoq:</strong> Sevimli
+              </div>
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
                 <strong className="text-teal-300">Pinch:</strong> Savatga +1
               </div>
-              <div className="rounded-xl bg-white/5 px-2.5 py-2 border border-white/10">
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
+                <strong className="text-teal-300">👍 Bosh:</strong> Ovoz (STT)
+              </div>
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
+                <strong className="text-teal-300">🤘 Rock:</strong> Savatni ochish
+              </div>
+              <div className="rounded-xl bg-white/5 px-2.5 py-1.5 border border-white/10">
                 <strong className="text-teal-300">Musht:</strong> Pauza
+              </div>
+              <div className="col-span-2 rounded-xl bg-rose-500/10 px-2.5 py-1.5 border border-rose-400/25">
+                <strong className="text-rose-300">🖕 O&apos;rta barmoq:</strong> Sahifani yopish
               </div>
             </div>
 
